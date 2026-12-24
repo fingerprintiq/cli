@@ -1,0 +1,49 @@
+{
+  "name": "@fingerprintiq/cli",
+  "version": "0.2.0",
+  "description": "Command-line tool for FingerprintIQ — login, write keys to .env, check a key, fetch a visitor.",
+  "bin": {
+    "fingerprintiq": "dist/cli.js",
+    "fiq": "dist/cli.js"
+  },
+  "type": "module",
+  "main": "dist/cli.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "pnpm build"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "tsup": "^8.0.0",
+    "typescript": "^5.5.0"
+  },
+  "license": "MIT",
+  "keywords": [
+    "fingerprintiq",
+    "cli",
+    "fingerprint",
+    "visitor-id",
+    "bot-detection",
+    "device-fingerprint"
+  ],
+  "author": "FingerprintIQ <hello@fingerprintiq.com> (https://fingerprintiq.com)",
+  "homepage": "https://fingerprintiq.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fingerprintiq/cli.git"
+  },
+  "bugs": "https://github.com/fingerprintiq/cli/issues",
+  "publishConfig": {
+    "access": "public"
+  }
+}
