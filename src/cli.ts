@@ -6,6 +6,10 @@ import { version as VERSION } from "../package.json";
 
 const DEFAULT_API = "https://fingerprintiq.com";
 const DEFAULT_API_TIMEOUT_MS = 10_000;
+const SECRET_KEY_VAR = "FINGERPRINTIQ_SECRET_KEY";
+const PUBLIC_KEY_VAR = "FINGERPRINTIQ_PUBLIC_KEY";
+/** The name before 0.3. Still read, no longer written. */
+const OLD_SECRET_KEY_VAR = "FINGERPRINTIQ_API_KEY";
 
 const c = {
   reset: "\x1b[0m",
@@ -160,8 +164,14 @@ function apiUrl(): string {
   return process.env.FINGERPRINTIQ_API_URL || readConfig().apiUrl || DEFAULT_API;
 }
 
+/** The variable that holds the key, if one does. */
+function keyVar(): string | undefined {
+  return [SECRET_KEY_VAR, OLD_SECRET_KEY_VAR].find((name) => process.env[name]);
+}
+
 function getApiKey(): string | null {
-  return process.env.FINGERPRINTIQ_API_KEY || readConfig().apiKey || null;
+  const name = keyVar();
+  return (name ? process.env[name] : readConfig().apiKey) || null;
 }
 
 async function api(pathname: string, init: RequestInit = {}): Promise<Response> {
@@ -239,9 +249,9 @@ function printHelp(): void {
     `  help               Show this help`,
     "",
     `${color("Environment:", c.bold)}`,
-    `  FINGERPRINTIQ_API_KEY   Override saved key`,
-    `  FINGERPRINTIQ_API_URL   Override API base (default: ${DEFAULT_API})`,
-    `  XDG_CONFIG_HOME         Override config location (default: ~/.config)`,
+    `  ${SECRET_KEY_VAR}  Override saved key`,
+    `  FINGERPRINTIQ_API_URL     Override API base (default: ${DEFAULT_API})`,
+    `  XDG_CONFIG_HOME           Override config location (default: ~/.config)`,
     "",
     `${color("Docs:", c.bold)} https://docs.fingerprintiq.com`,
   ];
@@ -390,9 +400,8 @@ async function cmdWhoami(): Promise<number> {
     console.error(color("Not logged in. Run `fingerprintiq login`.", c.yellow));
     return 1;
   }
-  const source = process.env.FINGERPRINTIQ_API_KEY
-    ? "FINGERPRINTIQ_API_KEY env var"
-    : `config (${configPath()})`;
+  const name = keyVar();
+  const source = name ? `${name} env var` : `config (${configPath()})`;
   console.log(`Key:     ${color(maskKey(key), c.bold)}`);
   console.log(`Source:  ${color(source, c.dim)}`);
   console.log(`API URL: ${color(apiUrl(), c.dim)}`);
@@ -424,23 +433,29 @@ function cmdInit(flags: Record<string, string | boolean>): number {
   const existing = readTextFileIfExists(targetPath);
 
   const vars: [name: string, value: string, note: string][] = [
-    ["FINGERPRINTIQ_API_KEY", key, isPublicKey(key) ? "public" : "secret, keep it on the server"],
+    isPublicKey(key) ? [PUBLIC_KEY_VAR, key, "for browser code"] : [SECRET_KEY_VAR, key, "secret, keep it on the server"],
   ];
   // The saved public key belongs to the saved secret key, not to one from the environment.
   const saved = readConfig();
   if (saved.publicKey && saved.apiKey === key) {
-    vars.push(["FINGERPRINTIQ_PUBLIC_KEY", saved.publicKey, "for browser code"]);
+    vars.push([PUBLIC_KEY_VAR, saved.publicKey, "for browser code"]);
   }
 
   const eol = existing.includes("\r\n") ? "\r\n" : "\n";
-  const lines = existing.split(/\r?\n/)
-    .filter((line) => !vars.some(([name]) => new RegExp(`^\\s*(export\\s+)?${name}\\s*=`).test(line)));
+  const sets = (line: string, name: string) => new RegExp(`^\\s*(export\\s+)?${name}\\s*=`).test(line);
+  const replaced = [...vars.map(([name]) => name), ...(isPublicKey(key) ? [] : [OLD_SECRET_KEY_VAR])];
+  const before = existing.split(/\r?\n/);
+  const isRenamed = replaced.includes(OLD_SECRET_KEY_VAR) && before.some((line) => sets(line, OLD_SECRET_KEY_VAR));
+  const lines = before.filter((line) => !replaced.some((name) => sets(line, name)));
   while (lines[lines.length - 1] === "") lines.pop();
   lines.push(...vars.map(([name, value]) => `${name}=${value}`), "");
   fs.writeFileSync(targetPath, lines.join(eol), { mode: 0o600 });
 
   console.log(color(`✓ Wrote to ${target}:`, c.green));
   for (const [name, , note] of vars) console.log(`  ${name} ${color(`(${note})`, c.dim)}`);
+  if (isRenamed) {
+    console.log(color(`${OLD_SECRET_KEY_VAR} is now ${SECRET_KEY_VAR}. Rename it in the code that reads it too.`, c.yellow));
+  }
   if (isExposedToGit(targetPath)) {
     console.log(color(`Git does not ignore ${target}. Add it to .gitignore before you commit.`, c.yellow));
   }

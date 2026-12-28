@@ -1,6 +1,6 @@
 {
   "name": "@fingerprintiq/cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Command-line tool for FingerprintIQ — login, write keys to .env, check a key, fetch a visitor.",
   "bin": {
     "fingerprintiq": "dist/cli.js",
@@ -17,6 +17,7 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
+    "test": "cd ../.. && vitest run test/cli.test.ts",
     "prepublishOnly": "pnpm build"
   },
   "engines": {

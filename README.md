@@ -30,7 +30,7 @@ fiq logout             # remove the saved keys
 | `login` | Opens your browser to authorize a project, then saves a secret key and a public key. `--no-open` skips opening the browser; `--client-name` sets the consent label (default `fingerprintiq-cli`); `--api-key <KEY>` saves a key you already have, without the browser. |
 | `logout` | Deletes `~/.config/fingerprintiq/config.json`. The keys keep working until you revoke them in the dashboard. |
 | `whoami` | Prints the masked key, where it came from, its type and its project. Exits with `1` if the API refuses the key. |
-| `init` | Writes `FINGERPRINTIQ_API_KEY` (secret, for your server) and `FINGERPRINTIQ_PUBLIC_KEY` (for browser code) to `./.env`, replacing earlier values. `--file <path>` writes to another file. Warns you if git would commit the file. |
+| `init` | Writes `FINGERPRINTIQ_SECRET_KEY` (for your server) and `FINGERPRINTIQ_PUBLIC_KEY` (for browser code) to `./.env`, replacing earlier values. `--file <path>` writes to another file. Warns you if git would commit the file. |
 | `ping [visitorId]` | Checks that the API answers and accepts your key. With a visitor ID, prints that visitor as JSON. Exits with `1` on any failure. |
 | `keys` | Opens the API Keys page in the dashboard. |
 | `open <page>` | Opens `dashboard`, `docs`, `keys`, `mcp`, `settings`, or `home` in your browser. |
@@ -41,8 +41,10 @@ fiq logout             # remove the saved keys
 
 The CLI reads its key in this order:
 
-1. `FINGERPRINTIQ_API_KEY` environment variable (highest priority — useful in CI).
+1. The `FINGERPRINTIQ_SECRET_KEY` environment variable, useful in CI.
 2. `~/.config/fingerprintiq/config.json` (set by `login`).
+
+Before 0.3.0 this variable was called `FINGERPRINTIQ_API_KEY`. The CLI still reads the old name when the new one is not set, and `init` replaces it in your `.env`. Rename it in the code that reads it too.
 
 `FINGERPRINTIQ_API_URL` overrides the API base (default `https://fingerprintiq.com`). `XDG_CONFIG_HOME` overrides the config directory.
 
