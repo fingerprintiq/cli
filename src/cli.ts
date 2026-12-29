@@ -242,6 +242,7 @@ function printHelp(): void {
     `  logout             Remove saved keys`,
     `  whoami             Show the current key and its project`,
     `  init               Write your keys into .env (or --file <path>)`,
+    `                     (--project "My shop" --domain shop.example makes a project for it)`,
     `  ping [visitor]     Check the API and your key; with a visitor ID, fetch it`,
     `  keys               Open the API keys page`,
     `  open [page]        Open dashboard, docs, or a specific page in browser`,
@@ -264,10 +265,6 @@ function maskKey(key: string): string {
 }
 
 async function cmdLogin(flags: Record<string, string | boolean>): Promise<number> {
-  const clientName = valueFlag(flags, "client-name") ?? "fingerprintiq-cli";
-  const noOpen = flags["no-open"] === true;
-  const headless = noOpen || !process.stdout.isTTY || !!process.env.CI;
-
   // Fallback path: user provides an API key directly (CI, scripted installs,
   // or anyone who minted a key in the dashboard). Skip the device-code flow
   // entirely.
@@ -285,14 +282,36 @@ async function cmdLogin(flags: Record<string, string | boolean>): Promise<number
     return 0;
   }
 
+  const keys = await authorize(flags);
+  if (!keys) return 1;
+  const cfg = saveKeys(keys.apiKey, keys.publicKey);
+  console.log(color(`✓ Authorized. Key ${cfg.keyPrefix} saved to ${configPath()}`, c.green));
+  console.log("");
+  console.log(color("Tip:", c.dim) + " run `fingerprintiq init` to write your keys to .env in this directory.");
+  return 0;
+}
+
+interface Keys {
+  apiKey: string;
+  publicKey?: string;
+}
+
+/** Asks for keys, and waits until somebody confirms in the browser. Prints why, if there are none. */
+async function authorize(flags: Record<string, string | boolean>): Promise<Keys | null> {
+  const headless = flags["no-open"] === true || !process.stdout.isTTY || !!process.env.CI;
+  const domains = valueFlag(flags, "domain")?.split(",").map((domain) => domain.trim()).filter(Boolean);
   const startRes = await api("/api/cli/device-code", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ client_name: clientName }),
+    body: JSON.stringify({
+      client_name: valueFlag(flags, "client-name") ?? "fingerprintiq-cli",
+      project_name: valueFlag(flags, "project"),
+      domains,
+    }),
   });
   if (!startRes.ok) {
-    console.error(color(`Failed to start auth: ${startRes.status} ${startRes.statusText}`, c.red));
-    return 1;
+    await printUnexpectedResponse(startRes, "Login");
+    return null;
   }
   const grant = (await startRes.json()) as {
     device_code: string;
@@ -336,34 +355,31 @@ async function cmdLogin(flags: Record<string, string | boolean>): Promise<number
     if (pollRes.status === 429 || pollRes.status >= 500) continue;
     if (pollRes.status === 410) {
       process.stdout.write("\n");
-      console.error(color("Code expired or already used. Run `fingerprintiq login` again.", c.red));
-      return 1;
+      console.error(color("Code expired or already used. Run the command again.", c.red));
+      return null;
     }
     if (!pollRes.ok) {
       process.stdout.write("\n");
       await printUnexpectedResponse(pollRes, "Login poll");
-      return 1;
+      return null;
     }
     let body: LoginPollBody;
     try {
       body = validateLoginPollBody(await parseJsonResponse<unknown>(pollRes, "Login poll"));
     } catch (error) {
       process.stdout.write("\n");
-      return handleFatalCliError(error);
+      handleFatalCliError(error);
+      return null;
     }
     if (body.status === "pending") continue;
     if (body.status === "authorized" && body.api_key) {
       process.stdout.write("\n");
-      const cfg = saveKeys(body.api_key, body.public_key);
-      console.log(color(`✓ Authorized. Key ${cfg.keyPrefix} saved to ${configPath()}`, c.green));
-      console.log("");
-      console.log(color("Tip:", c.dim) + " run `fingerprintiq init` to write your keys to .env in this directory.");
-      return 0;
+      return { apiKey: body.api_key, publicKey: body.public_key };
     }
   }
   process.stdout.write("\n");
   console.error(color("Timed out waiting for authorization.", c.red));
-  return 1;
+  return null;
 }
 
 function cmdLogout(): number {
@@ -415,14 +431,19 @@ async function cmdWhoami(): Promise<number> {
   return 0;
 }
 
-function cmdInit(flags: Record<string, string | boolean>): number {
+async function cmdInit(flags: Record<string, string | boolean>): Promise<number> {
   if ("env-file" in flags) {
     // Node acts on --env-file even after the script name: it stops if the file
     // is missing, and otherwise loads the old key from it over the saved one.
     console.error(color("Use --file <path>. Node reads --env-file itself, so it cannot work here.", c.red));
     return 1;
   }
-  const key = getApiKey();
+  // Keys of another project are for this folder only. The login stays as it is.
+  const isOwnProject = "project" in flags || "domain" in flags;
+  const asked = isOwnProject ? await authorize(flags) : null;
+  if (isOwnProject && !asked) return 1;
+  const saved = readConfig();
+  const key = asked?.apiKey ?? getApiKey();
   if (!key) {
     console.error(color("Not logged in. Run `fingerprintiq login` first.", c.yellow));
     return 1;
@@ -436,10 +457,8 @@ function cmdInit(flags: Record<string, string | boolean>): number {
     isPublicKey(key) ? [PUBLIC_KEY_VAR, key, "for browser code"] : [SECRET_KEY_VAR, key, "secret, keep it on the server"],
   ];
   // The saved public key belongs to the saved secret key, not to one from the environment.
-  const saved = readConfig();
-  if (saved.publicKey && saved.apiKey === key) {
-    vars.push([PUBLIC_KEY_VAR, saved.publicKey, "for browser code"]);
-  }
+  const publicKey = asked ? asked.publicKey : saved.apiKey === key ? saved.publicKey : undefined;
+  if (publicKey) vars.push([PUBLIC_KEY_VAR, publicKey, "for browser code"]);
 
   const eol = existing.includes("\r\n") ? "\r\n" : "\n";
   const sets = (line: string, name: string) => new RegExp(`^\\s*(export\\s+)?${name}\\s*=`).test(line);
