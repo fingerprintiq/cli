@@ -174,6 +174,24 @@ function getApiKey(): string | null {
   return (name ? process.env[name] : readConfig().apiKey) || null;
 }
 
+/**
+ * For "does my key work?": the key of the environment, then of this folder, where
+ * init writes it, then of the login. init itself starts from the login.
+ */
+function getKeyToCheck(): { key: string; source: string } | null {
+  const name = keyVar();
+  if (name) return { key: process.env[name]!, source: `${name} env var` };
+  for (const file of [".env.local", ".env"]) {
+    const text = readTextFileIfExists(path.resolve(process.cwd(), file));
+    for (const wanted of [SECRET_KEY_VAR, OLD_SECRET_KEY_VAR]) {
+      const line = new RegExp(`^[ \\t]*(?:export[ \\t]+)?${wanted}[ \\t]*=[ \\t]*["']?([\\w-]+)`, "m").exec(text);
+      if (line) return { key: line[1]!, source: `${file} in this folder` };
+    }
+  }
+  const { apiKey } = readConfig();
+  return apiKey ? { key: apiKey, source: `config (${configPath()})` } : null;
+}
+
 async function api(pathname: string, init: RequestInit = {}): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), DEFAULT_API_TIMEOUT_MS);
@@ -408,13 +426,12 @@ async function fetchKeyInfo(key: string): Promise<KeyInfo | string> {
 }
 
 async function cmdWhoami(): Promise<number> {
-  const key = getApiKey();
-  if (!key) {
+  const found = getKeyToCheck();
+  if (!found) {
     console.error(color("Not logged in. Run `fingerprintiq login`.", c.yellow));
     return 1;
   }
-  const name = keyVar();
-  const source = name ? `${name} env var` : `config (${configPath()})`;
+  const { key, source } = found;
   console.log(`Key:     ${color(maskKey(key), c.bold)}`);
   console.log(`Source:  ${color(source, c.dim)}`);
   console.log(`API URL: ${color(apiUrl(), c.dim)}`);
@@ -488,11 +505,12 @@ function isExposedToGit(filePath: string): boolean {
 }
 
 async function cmdPing(args: string[]): Promise<number> {
-  const key = getApiKey();
-  if (!key) {
+  const found = getKeyToCheck();
+  if (!found) {
     console.error(color("Not logged in. Run `fingerprintiq login`.", c.yellow));
     return 1;
   }
+  const { key, source } = found;
   const visitorId = args[0];
 
   if (visitorId) {
@@ -515,6 +533,7 @@ async function cmdPing(args: string[]): Promise<number> {
     return 1;
   }
   console.log(color(`✓ ${apiUrl()} accepts this ${info.type} key for project ${info.project.name ?? info.project.id}`, c.green));
+  console.log(color(`  From ${source}`, c.dim));
   return 0;
 }
 

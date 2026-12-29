@@ -43,7 +43,8 @@ fiq logout             # remove the saved keys
 The CLI reads its key in this order:
 
 1. The `FINGERPRINTIQ_SECRET_KEY` environment variable, useful in CI.
-2. `~/.config/fingerprintiq/config.json` (set by `login`).
+2. `.env.local` or `.env` in the folder you are in. Only `ping` and `whoami` look there.
+3. `~/.config/fingerprintiq/config.json` (set by `login`).
 
 Before 0.3.0 this variable was called `FINGERPRINTIQ_API_KEY`. The CLI still reads the old name when the new one is not set, and `init` replaces it in your `.env`. Rename it in the code that reads it too.
 

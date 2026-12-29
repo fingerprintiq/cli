@@ -1,6 +1,6 @@
 {
   "name": "@fingerprintiq/cli",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Command-line tool for FingerprintIQ — login, write keys to .env, check a key, fetch a visitor.",
   "bin": {
     "fingerprintiq": "dist/cli.js",
