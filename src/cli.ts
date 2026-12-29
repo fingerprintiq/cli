@@ -298,7 +298,7 @@ interface Keys {
 
 /** Asks for keys, and waits until somebody confirms in the browser. Prints why, if there are none. */
 async function authorize(flags: Record<string, string | boolean>): Promise<Keys | null> {
-  const headless = flags["no-open"] === true || !process.stdout.isTTY || !!process.env.CI;
+  const opensBrowser = flags["no-open"] !== true && hasScreen();
   const domains = valueFlag(flags, "domain")?.split(",").map((domain) => domain.trim()).filter(Boolean);
   const startRes = await api("/api/cli/device-code", {
     method: "POST",
@@ -328,11 +328,8 @@ async function authorize(flags: Record<string, string | boolean>): Promise<Keys 
   console.log(`Verification code: ${color(grant.user_code, c.bold)}`);
   console.log("");
 
-  if (headless) {
-    console.log(color("Headless or non-TTY environment detected — open the URL above manually.", c.dim));
-  } else {
-    openInBrowser(grant.verification_url);
-  }
+  if (opensBrowser) openInBrowser(grant.verification_url);
+  else console.log(color("No browser opens from here, so open the address yourself.", c.dim));
 
   process.stdout.write(color("Waiting for authorization", c.dim));
   const start = Date.now();
@@ -540,6 +537,17 @@ function cmdOpen(args: string[]): number {
   console.log(`Opening ${color(url, c.cyan)}`);
   openInBrowser(url);
   return 0;
+}
+
+/**
+ * Can somebody see a browser that we open? A coding agent runs us without a
+ * terminal, on the computer of the person who has to confirm, so that alone is
+ * no reason to keep it closed.
+ */
+function hasScreen(): boolean {
+  const { CI, SSH_CONNECTION, SSH_TTY, DISPLAY, WAYLAND_DISPLAY, WSL_DISTRO_NAME } = process.env;
+  if (CI || SSH_CONNECTION || SSH_TTY) return false;
+  return process.platform !== "linux" || Boolean(DISPLAY || WAYLAND_DISPLAY || WSL_DISTRO_NAME);
 }
 
 function openInBrowser(url: string): void {

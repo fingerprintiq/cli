@@ -28,7 +28,7 @@ fiq logout             # remove the saved keys
 
 | Command | What it does |
 |---|---|
-| `login` | Opens your browser to authorize a project, then saves a secret key and a public key. `--no-open` skips opening the browser; `--client-name` sets the consent label (default `fingerprintiq-cli`); `--api-key <KEY>` saves a key you already have, without the browser. `--project` and `--domain` work as with `init`. |
+| `login` | Opens your browser to authorize a project, then saves a secret key and a public key. `--no-open` skips opening the browser, and so do CI and SSH; `--client-name` sets the consent label (default `fingerprintiq-cli`); `--api-key <KEY>` saves a key you already have, without the browser. `--project` and `--domain` work as with `init`. |
 | `logout` | Deletes `~/.config/fingerprintiq/config.json`. The keys keep working until you revoke them in the dashboard. |
 | `whoami` | Prints the masked key, where it came from, its type and its project. Exits with `1` if the API refuses the key. |
 | `init` | Writes `FINGERPRINTIQ_SECRET_KEY` (for your server) and `FINGERPRINTIQ_PUBLIC_KEY` (for browser code) to `./.env`, replacing earlier values. `--file <path>` writes to another file. Warns you if git would commit the file. `--project <name>` asks for a new project: you confirm it in the browser, its keys go into this file only, and your login stays as it is. `--domain <a,b>` limits the public key to these sites. |
